@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { openDb, seed, listTables, runQuery, insertRow, deleteRows, dropTable, countWhere } from './db.mjs';
-import { init, mintConsentLink, verifyToolCall, exchangeConnectionToken, ConfirmationRequiredError, VerifyRefusedError } from './agentadmit.mjs';
+import { init, mintConsentLink, verifyToolCall, exchangeConnectionToken, reportToolOutcome, ConfirmationRequiredError, VerifyRefusedError } from './agentadmit.mjs';
 import { TOOL_SCOPE, ALL_SCOPES, RECOMMENDED_SCOPES } from './scopes.mjs';
 
 const credentialArgs = {
@@ -86,6 +86,20 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
     }
   }
 
+  /** Run a change the gate allowed, then report how it ended: `executed` when
+   * the statement returned, `failed` when it threw (one SQLite statement
+   * either ran or it did not, so this server never has to say `unknown`).
+   * The read tools report nothing. */
+  async function runChange(ctx, change) {
+    let result;
+    try { result = change(); } catch (e) {
+      await reportToolOutcome(ctx, 'failed');
+      return fail(e.message);
+    }
+    await reportToolOutcome(ctx, 'executed');
+    return text(JSON.stringify(result));
+  }
+
   server.registerTool('list_tables', {
     description: 'List tables in the demo database with row counts. Scope: db:read.',
     inputSchema: { ...credentialArgs },
@@ -110,7 +124,7 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
   }, async (args) => {
     const g = await gate('insert_row', args, `Insert a row into ${args.table}`);
     if (g.error) return g.error;
-    try { return text(JSON.stringify(insertRow(db, args.table, args.data))); } catch (e) { return fail(e.message); }
+    return runChange(g.ctx, () => insertRow(db, args.table, args.data));
   });
 
   server.registerTool('delete_rows', {
@@ -121,7 +135,7 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
     try { n = countWhere(db, args.table, args.where); } catch (e) { return fail(e.message); }
     const g = await gate('delete_rows', args, `Delete ${n} row${n === 1 ? '' : 's'} from ${args.table} where ${args.where}`);
     if (g.error) return g.error;
-    try { return text(JSON.stringify({ ...deleteRows(db, args.table, args.where), confirmed_by: g.ctx.user_id })); } catch (e) { return fail(e.message); }
+    return runChange(g.ctx, () => ({ ...deleteRows(db, args.table, args.where), confirmed_by: g.ctx.user_id }));
   });
 
   server.registerTool('drop_table', {
@@ -132,7 +146,7 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
     try { rows = countWhere(db, args.table, '1=1'); } catch (e) { return fail(e.message); }
     const g = await gate('drop_table', args, `Drop table ${args.table} (${rows} row${rows === 1 ? '' : 's'}, irreversible)`);
     if (g.error) return g.error;
-    try { return text(JSON.stringify({ ...dropTable(db, args.table), confirmed_by: g.ctx.user_id })); } catch (e) { return fail(e.message); }
+    return runChange(g.ctx, () => ({ ...dropTable(db, args.table), confirmed_by: g.ctx.user_id }));
   });
 
   return server;
