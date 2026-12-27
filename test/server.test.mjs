@@ -197,6 +197,7 @@ test('read tools report nothing, even when the verify answer carries an audit ro
   const broken = await c.callTool({ name: 'run_query', arguments: { agentadmit_token: 'ag_at_fixture', sql: 'SELECT * FROM no_such_table' } });
   assert.equal(broken.isError, true);
   assert.match(textOf(broken), /no such table/);
+  assert.equal(verifyResponses.length, 0); // all three calls went through the gate
   assert.equal(outcomeCalls().length, before);
 });
 
