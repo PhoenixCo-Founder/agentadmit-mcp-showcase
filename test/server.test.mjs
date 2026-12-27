@@ -188,9 +188,15 @@ test('read tools report nothing, even when the verify answer carries an audit ro
   const c = await client();
   const before = outcomeCalls().length;
   verifyResponses = [granted(['db:read'], 'row_r1'), granted(['db:read'], 'row_r2'), granted(['db:read'], 'row_r3')];
-  await c.callTool({ name: 'list_tables', arguments: { agentadmit_token: 'ag_at_fixture' } });
-  await c.callTool({ name: 'run_query', arguments: { agentadmit_token: 'ag_at_fixture', sql: 'SELECT count(*) AS n FROM customers' } });
-  await c.callTool({ name: 'run_query', arguments: { agentadmit_token: 'ag_at_fixture', sql: 'SELECT * FROM no_such_table' } });
+  const tables = await c.callTool({ name: 'list_tables', arguments: { agentadmit_token: 'ag_at_fixture' } });
+  assert.equal(tables.isError, undefined);
+  assert.match(textOf(tables), /customers/);
+  const count = await c.callTool({ name: 'run_query', arguments: { agentadmit_token: 'ag_at_fixture', sql: 'SELECT count(*) AS n FROM customers' } });
+  assert.equal(count.isError, undefined);
+  assert.match(textOf(count), /"n":\s*\d+/);
+  const broken = await c.callTool({ name: 'run_query', arguments: { agentadmit_token: 'ag_at_fixture', sql: 'SELECT * FROM no_such_table' } });
+  assert.equal(broken.isError, true);
+  assert.match(textOf(broken), /no such table/);
   assert.equal(outcomeCalls().length, before);
 });
 
@@ -198,9 +204,13 @@ test('a call the gate refused or stopped for confirmation reports nothing', asyn
   const c = await client();
   const before = outcomeCalls().length;
   verifyResponses = [{ active: true, error: 'insufficient_scope', granted_scopes: ['db:read'] }];
-  await c.callTool({ name: 'insert_row', arguments: { agentadmit_token: 'ag_at_fixture', table: 'customers', data: { name: 'X', email: 'x@example.com', plan: 'pro' } } });
-  verifyResponses = [{ active: true, error: 'confirmation_required', confirmation: { action_session_id: 'asess_9', action_session_url: 'https://agentadmit.com/confirm/action/asess_9', expires_at: '2026-09-22T23:15:00.000Z' } }];
-  await c.callTool({ name: 'drop_table', arguments: { agentadmit_token: 'ag_at_fixture', table: 'customers' } });
+  const refused = await c.callTool({ name: 'insert_row', arguments: { agentadmit_token: 'ag_at_fixture', table: 'customers', data: { name: 'X', email: 'x@example.com', plan: 'pro' } } });
+  assert.equal(refused.isError, true);
+  assert.match(textOf(refused), /insufficient_scope/);
+  verifyResponses = [{ active: true, error: 'confirmation_required', confirmation: { action_session_id: 'asess_9', action_session_url: 'https://agentadmit.com/confirm/action/asess_9', expires_at: '2026-09-22T23:15:00.000Z', scope: 'db:delete', method: 'TOOL', endpoint: '/tools/drop_table', request_digest: 'sha256:abc', summary: 'Drop table customers (6 rows, irreversible)' } }];
+  const held = await c.callTool({ name: 'drop_table', arguments: { agentadmit_token: 'ag_at_fixture', table: 'customers' } });
+  assert.equal(held.isError, true);
+  assert.match(textOf(held), /confirm\/action\/asess_9/);
   assert.equal(outcomeCalls().length, before);
 });
 

@@ -95,8 +95,10 @@ export async function exchangeConnectionToken(connectionToken, { agentLabel = 'C
  * Sent once, by hand, after the database statement, and only by the tools
  * that change something. A report that is refused (429), fails or gets no
  * answer in time is written to stderr (stdout belongs to the MCP transport)
- * and never changes the tool's answer: the call then has no outcome row, and
- * the report can be sent again later for the same audit row id.
+ * and never changes the tool's answer. The time limit bounds how long the
+ * tool waits, not the report: one without an answer may still have been
+ * stored. The same report can be sent again for the same audit row id; the
+ * service answers with the row it already has.
  */
 export async function reportToolOutcome(ctx, outcome, { timeoutMs = 5000 } = {}) {
   const rowId = ctx && typeof ctx.audit_row_id === 'string' ? ctx.audit_row_id : null;
