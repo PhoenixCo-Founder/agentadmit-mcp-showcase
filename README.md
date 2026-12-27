@@ -1,4 +1,4 @@
-# Demo Database MCP — an MCP server protected by AgentAdmit
+# Demo Database MCP: an MCP server protected by AgentAdmit
 
 A small database MCP server (stdio) that shows what user-mediated authorization looks like in practice. It is the "Database Query MCP Server" example from the [AgentAdmit MCP Operator Guide](https://agentadmit.com/docs/mcp-guide), running for real against the hosted service on a test key.
 
@@ -37,9 +37,15 @@ Then ask the agent to list the tables. It will hand you a link. The rest is the 
 
 Every tool accepts `agentadmit_token` (the STDIO pattern from the guide) and, on a retry after a confirmation, `action_attestation_id`.
 
+## Outcome reports
+
+AgentAdmit records that a call was allowed. It does not see what the database did next, so the three tools that change something (`insert_row`, `delete_rows`, `drop_table`) report it: after the statement ran, the server sends one report for that call's audit row, `executed` when the statement returned and `failed` when it threw an error. The report is stored as a row of its own beside the call, in the same hash-chained log. `list_tables` and `run_query` report nothing, and neither does a call that was refused or is waiting for a confirmation.
+
+A report is sent once and waits at most 5 seconds. If it is refused or gets no answer, the tool's answer stays the same and the server writes a line to stderr. The code is `reportToolOutcome` in `src/agentadmit.mjs` and `runChange` in `src/server.mjs`.
+
 ## What this does not claim
 
-The gate is at the MCP layer: consent, scopes, per-call confirmation, decline, revocation, attribution. The database itself still trusts the server process; that is true of every MCP server. Evidence is tamper-evident, never tamper-proof.
+The gate is at the MCP layer: consent, scopes, per-call confirmation, decline, revocation, attribution. The database itself still trusts the server process; that is true of every MCP server. An outcome row is what this server reported about its own work, not proof that the change happened. Evidence is tamper-evident, never tamper-proof.
 
 ## Tests
 
@@ -47,6 +53,6 @@ The gate is at the MCP layer: consent, scopes, per-call confirmation, decline, r
 npm test
 ```
 
-The tests run the server in-process with an in-memory MCP client and a mocked hosted service, covering: no token → link; granted read → runs; missing scope → refused; confirm-each-time → link with the exact summary; declined → final answer; confirmed retry → runs; revoked → re-authorize; read-only SQL guard.
+The tests run the server in-process with an in-memory MCP client and a mocked hosted service, covering: no token → link; granted read → runs; missing scope → refused; confirm-each-time → link with the exact summary; declined → final answer; confirmed retry → runs; revoked → re-authorize; read-only SQL guard; outcome reports (stored, refused by the database, none for reads or refused calls, a report that is refused or gets no answer).
 
 MIT.

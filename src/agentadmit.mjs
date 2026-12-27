@@ -3,7 +3,7 @@
 // (mandatory introspection: no local decode). Consent links are minted with
 // one API call, exactly as the MCP Operator Guide describes.
 import { createHash } from 'node:crypto';
-import { loadConfig, getConfig, validateAgentToken, ConfirmationRequiredError, VerifyRefusedError } from '@agentadmit/sdk';
+import { loadConfig, getConfig, validateAgentToken, reportOutcome, ConfirmationRequiredError, VerifyRefusedError } from '@agentadmit/sdk';
 
 let loaded = false;
 export function init(configPath = process.env.AGENTADMIT_CONFIG || 'agentadmit.yaml') {
@@ -83,6 +83,42 @@ export async function exchangeConnectionToken(connectionToken, { agentLabel = 'C
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`exchange_failed: ${data.error || res.status}`);
   return { accessToken: data.access_token, connectionId: data.connection_id, scopes: data.scopes, expiresAt: data.expires_at };
+}
+
+/**
+ * Tell AgentAdmit how a permitted tool call ended. The verify answer carries
+ * the id of the audit row written for the call (`audit_row_id`); the report
+ * is stored as a row of its own beside it. It is this server's word about its
+ * own work: AgentAdmit recorded the authorization, it did not watch the
+ * database.
+ *
+ * Sent once, by hand, after the database statement, and only by the tools
+ * that change something. A report that is refused (429), fails or gets no
+ * answer in time is written to stderr (stdout belongs to the MCP transport)
+ * and never changes the tool's answer. The time limit bounds how long the
+ * tool waits, not the report: one without an answer may still have been
+ * stored. The same report can be sent again for the same audit row id; the
+ * service answers with the row it already has.
+ */
+export async function reportToolOutcome(ctx, outcome, { timeoutMs = 5000 } = {}) {
+  const rowId = ctx && typeof ctx.audit_row_id === 'string' ? ctx.audit_row_id : null;
+  if (!rowId) {
+    console.error(`[agentadmit] outcome "${outcome}" not reported: the verify answer carried no audit_row_id`);
+    return null;
+  }
+  let timer;
+  try {
+    return await Promise.race([
+      // No status class: a tool call has no HTTP response of its own.
+      reportOutcome(rowId, outcome, null),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs); }),
+    ]);
+  } catch (err) {
+    console.error(`[agentadmit] outcome "${outcome}" for audit row ${rowId} was not confirmed as stored: ${err.message}`);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export { ConfirmationRequiredError, VerifyRefusedError };

@@ -15,7 +15,7 @@ if (process.env.AGENTADMIT_TOKEN) args.agentadmit_token = process.env.AGENTADMIT
 if (process.env.ATTESTATION_ID) args.action_attestation_id = process.env.ATTESTATION_ID;
 
 const here = dirname(fileURLToPath(import.meta.url));
-const transport = new StdioClientTransport({ command: 'node', args: [join(here, '..', 'src', 'server.mjs')], env: { ...process.env, AGENTADMIT_TOKEN: '', ATTESTATION_ID: '' }, stderr: 'pipe' });
+const transport = new StdioClientTransport({ command: 'node', args: [join(here, '..', 'src', 'server.mjs')], env: { ...process.env, AGENTADMIT_TOKEN: '', ATTESTATION_ID: '' }, stderr: 'inherit' });
 const client = new Client({ name: 'try', version: '0' });
 await client.connect(transport);
 const r = await client.callTool({ name: tool, arguments: args });
