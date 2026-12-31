@@ -26,7 +26,8 @@ export function argsDigest(args) {
 /**
  * Mint a hosted consent link for a user who has no token yet. The link is
  * the credential: hand it to the human, never to the agent alone. Presence
- * is required so a browser-driving agent cannot complete it.
+ * is required, so clicking through the page is not enough: it asks for a
+ * user-verified passkey signature.
  */
 export async function mintConsentLink({ userId, scopes, recommended, purpose }) {
   const cfg = getConfig();

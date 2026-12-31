@@ -92,6 +92,23 @@ test('hosted refusal insufficient_scope → tool error names the missing scope, 
   assert.match(textOf(r), /insufficient_scope: insert_row needs the "db:write" permission/);
 });
 
+test('daily call limit reached → says when it starts again, does not call a new grant the only way', async () => {
+  const c = await client();
+  verifyResponses = [{ active: true, error: 'bound_exceeded', bound: { level: 'connection', window: 'daily', ceiling: 5 } }];
+  const r = await c.callTool({ name: 'list_tables', arguments: { agentadmit_token: 'ag_at_x' } });
+  assert.equal(r.isError, true);
+  assert.match(textOf(r), /starts again at 00:00 UTC/);
+  assert.doesNotMatch(textOf(r), /Only a new/);
+});
+
+test('any other call limit reached → names a new connection and no reset time', async () => {
+  const c = await client();
+  verifyResponses = [{ active: true, error: 'bound_exceeded', bound: { level: 'connection', window: 'lifetime', ceiling: 5 } }];
+  const r = await c.callTool({ name: 'list_tables', arguments: { agentadmit_token: 'ag_at_x' } });
+  assert.match(textOf(r), /More calls take a new connection/);
+  assert.doesNotMatch(textOf(r), /UTC/);
+});
+
 test('confirm-each-time: drop_table stops with the confirmation link and the exact summary', async () => {
   const c = await client();
   verifyResponses = [{ active: true, error: 'confirmation_required', confirmation: { action_session_id: 'asess_1', action_session_url: 'https://agentadmit.com/confirm/action/asess_1', expires_at: '2026-09-22T23:15:00.000Z', scope: 'db:delete', method: 'TOOL', endpoint: '/tools/drop_table', request_digest: 'sha256:abc', summary: 'Drop table customers (6 rows, irreversible)' } }];
