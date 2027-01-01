@@ -5,7 +5,7 @@ A small database MCP server (stdio) that shows what user-mediated authorization 
 What the user gets that a raw MCP server cannot give them:
 
 - **The grant starts with the human.** With no token, every tool answers with a hosted authorization link. The user opens it, picks which permissions this agent gets (`db:read`, `db:write`, `db:delete`) and for how long, and confirms with a passkey, which is the user's step and not the agent's.
-- **Every call is verified.** Each tool call is checked against the hosted service with the exact tool, arguments digest, and a plain-language summary. Revoke the connection and the next call is refused. Every call is recorded under the connection the user authorized.
+- **Every call is verified.** Each tool call is checked against the hosted service with the exact tool, arguments digest, and a plain-language summary. Revoke the connection and the next call is refused. Each permitted call is recorded under the connection the user authorized.
 - **Destructive tools confirm each time.** `drop_table` and `delete_rows` stop until the user confirms exactly that call with a passkey on a hosted page, or declines it. A decline is a final answer: the agent is told, no new link is minted, and the same action stays refused until the request window ends.
 
 ## Run it

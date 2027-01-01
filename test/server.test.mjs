@@ -101,12 +101,22 @@ test('daily call limit reached → says when it starts again, does not call a ne
   assert.doesNotMatch(textOf(r), /Only a new/);
 });
 
-test('any other call limit reached → names a new connection and no reset time', async () => {
+test('lifetime call limit reached → names a new connection and no reset time', async () => {
   const c = await client();
   verifyResponses = [{ active: true, error: 'bound_exceeded', bound: { level: 'connection', window: 'lifetime', ceiling: 5 } }];
   const r = await c.callTool({ name: 'list_tables', arguments: { agentadmit_token: 'ag_at_x' } });
+  assert.equal(r.isError, true);
   assert.match(textOf(r), /More calls take a new connection/);
   assert.doesNotMatch(textOf(r), /UTC/);
+});
+
+test('call limit reached without a window → states the fact and claims no remedy', async () => {
+  const c = await client();
+  verifyResponses = [{ active: true, error: 'bound_exceeded' }];
+  const r = await c.callTool({ name: 'list_tables', arguments: { agentadmit_token: 'ag_at_x' } });
+  assert.equal(r.isError, true);
+  assert.match(textOf(r), /call limit for this connection has been reached/);
+  assert.doesNotMatch(textOf(r), /UTC|new connection/);
 });
 
 test('confirm-each-time: drop_table stops with the confirmation link and the exact summary', async () => {

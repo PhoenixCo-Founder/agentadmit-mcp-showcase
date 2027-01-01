@@ -79,7 +79,9 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
           case 'bound_exceeded':
             return { error: fail(`bound_exceeded: the user's call limit for this connection has been reached. ` + (err.payload?.bound?.window === 'daily'
               ? `It is a daily limit and starts again at 00:00 UTC; a higher one takes a new connection that the user authorizes.`
-              : `More calls take a new connection that the user authorizes.`)) };
+              : err.payload?.bound?.window === 'lifetime'
+                ? `More calls take a new connection that the user authorizes.`
+                : `Nothing ran. Tell the user.`)) };
           default:
             return { error: fail(`${err.code}: the authorization service refused this call.`) };
         }
