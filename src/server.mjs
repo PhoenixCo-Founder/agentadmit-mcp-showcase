@@ -7,7 +7,7 @@
  *     the human a hosted consent link (passkey required) where THEY pick the
  *     scopes and the duration
  *   - every tool call is verified against the hosted service (revocation
- *     bites on the next call, per-agent attribution on every row)
+ *     bites on the next call, the connection named on every row)
  *   - db:delete is confirm-each-time: drop_table / delete_rows stop until the
  *     human confirms exactly that call with a passkey, or declines it
  *
@@ -43,7 +43,7 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
       return { error: fail(
         `This server requires the user's authorization before any tool runs.\n` +
         `Ask your human to open ${link.url} (valid until ${link.expires_at}), choose which permissions this agent gets and for how long, confirm with their passkey, and paste the generated token back to you.\n` +
-        `Then call the tool again with agentadmit_token. You cannot complete that page yourself.`) };
+        `Then call the tool again with agentadmit_token. The page asks for the user's passkey: that step is theirs, not yours.`) };
     }
     // One-time connection token from the hosted page → exchange it here
     // (server-side, no API key) and tell the agent which access token to
@@ -77,7 +77,11 @@ export function buildServer({ db, userId = process.env.DEMO_USER_ID || `user_${r
           case 'insufficient_scope':
             return { error: fail(`insufficient_scope: ${tool} needs the "${scope}" permission and the user did not grant it to this agent. Ask the user; only they can widen the grant (a new authorization link).`) };
           case 'bound_exceeded':
-            return { error: fail(`bound_exceeded: the user's call ceiling for this connection has been reached. Only a new user-authorized grant lifts it.`) };
+            return { error: fail(`bound_exceeded: the user's call limit for this connection has been reached. ` + (err.payload?.bound?.window === 'daily'
+              ? `It is a daily limit and starts again at 00:00 UTC; a higher one takes a new connection that the user authorizes.`
+              : err.payload?.bound?.window === 'lifetime'
+                ? `More calls take a new connection that the user authorizes.`
+                : `Nothing ran. Tell the user.`)) };
           default:
             return { error: fail(`${err.code}: the authorization service refused this call.`) };
         }
